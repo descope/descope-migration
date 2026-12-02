@@ -925,7 +925,6 @@ def process_users_with_passwords(file_path, dry_run, verbose):
             if success:
                 successful_password_users += 1
             else:
-                failed_password_users += 1
                 failed_password_users.append(user["email"])
     return len(users), successful_password_users, failed_password_users
 

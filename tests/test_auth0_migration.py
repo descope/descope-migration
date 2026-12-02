@@ -44,6 +44,15 @@ class Auth0SSOTest(unittest.TestCase):
             ),
         )
 
+    def test_failed_password_user_is_recorded_without_crashing(self):
+        user = {"email_verified": True, "email": "a@x.com", "connection": "db", "passwordHash": "$2b$10$x"}
+        with (
+            mock.patch.object(am, "read_auth0_export", return_value=[user]),
+            mock.patch.object(am, "create_users_with_passwords", return_value=False),
+        ):
+            total, ok, failed = am.process_users_with_passwords("ignored", dry_run=False, verbose=False)
+        self.assertEqual((1, 0, ["a@x.com"]), (total, ok, failed))
+
 
 if __name__ == "__main__":
     unittest.main()
