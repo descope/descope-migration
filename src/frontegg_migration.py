@@ -1,18 +1,20 @@
-import os
-import logging
-import requests
 import json
+import logging
+import os
 import re
 import time
-from dotenv import load_dotenv
 from urllib.parse import urlparse
+
+import requests
 from descope import AssociatedTenant, UserObj
 from descope.management.sso_settings import (
-    SSOSAMLSettings,
-    SSOOIDCSettings,
-    RoleMapping,
     AttributeMapping,
+    RoleMapping,
+    SSOOIDCSettings,
+    SSOSAMLSettings,
 )
+from dotenv import load_dotenv
+
 from setup import initialize_descope
 from utils import (
     api_request_with_retry,
@@ -54,6 +56,7 @@ _role_id_to_name = {}
 
 
 ### Begin Frontegg Actions
+
 
 # --- Frontegg API Authentication ---
 def get_frontegg_access_token():
@@ -151,6 +154,7 @@ def _fetch_paginated(path, id_key="id", limit=200):
 
 # --- Fetch Functions ---
 
+
 def fetch_frontegg_tenants():
     """Fetch all tenants (GET /tenants/resources/tenants/v2, paginated)."""
     tenants = _fetch_paginated("/tenants/resources/tenants/v2", id_key="tenantId")
@@ -202,7 +206,9 @@ def fetch_frontegg_user_roles(users, chunk_size=100):
             query = "&".join(f"ids={uid}" for uid in user_ids[i : i + chunk_size])
             rows = _frontegg_get(f"/identity/resources/users/v3/roles?{query}", tenant_id=tenant_id)
             if not isinstance(rows, list):
-                logging.error(f"Could not fetch user roles for tenant {tenant_id}; those users will be migrated without roles")
+                logging.error(
+                    f"Could not fetch user roles for tenant {tenant_id}; those users will be migrated without roles"
+                )
                 continue
             for row in rows:
                 role_map[(row.get("userId"), row.get("tenantId") or tenant_id)] = row.get("roleIds") or []
@@ -211,6 +217,7 @@ def fetch_frontegg_user_roles(users, chunk_size=100):
 
 
 # --- Write Functions ---
+
 
 def write_tenants(tenants, dry_run, verbose):
     """
@@ -382,9 +389,7 @@ def write_roles(roles, dry_run, verbose):
             if resolved:
                 permission_names.append(resolved)
             else:
-                logging.warning(
-                    f"Permission ID {perm_ref} not found in map for role {role_name}"
-                )
+                logging.warning(f"Permission ID {perm_ref} not found in map for role {role_name}")
 
         # Always populate the map, even in dry_run (needed for user resolution)
         _role_id_to_name[role_id] = role_name
@@ -414,7 +419,9 @@ def write_roles(roles, dry_run, verbose):
                 failed_count += 1
 
     if not dry_run:
-        print(f"Roles: {created_count} created, {existing_count} already existed (left unchanged), {failed_count} failed")
+        print(
+            f"Roles: {created_count} created, {existing_count} already existed (left unchanged), {failed_count} failed"
+        )
 
 
 def write_users(users, dry_run, verbose, user_roles=None, tenant_ids=None):
@@ -528,12 +535,15 @@ def write_users(users, dry_run, verbose, user_roles=None, tenant_ids=None):
             logging.error(f"Failed to create user {f.get('user', {}).get('loginIds')}: {f.get('failure')}")
         total_failed += len(failed)
         total_created += len(resp.get("createdUsers") or [])
-        logging.info(f"Batch {i // batch_size + 1}: {len(resp.get('createdUsers') or [])} created, {len(failed)} failed")
+        logging.info(
+            f"Batch {i // batch_size + 1}: {len(resp.get('createdUsers') or [])} created, {len(failed)} failed"
+        )
 
     print(f"Users: {total_created} created, {total_failed} failed")
 
 
 # --- SSO Migration ---
+
 
 def fetch_tenant_sso_settings(tenant_id):
     """
@@ -546,9 +556,7 @@ def fetch_tenant_sso_settings(tenant_id):
         return []
     for config in configs:
         if config.get("enabled") and "groups" not in config and config.get("id"):
-            groups = _frontegg_get(
-                f"/team/resources/sso/v1/configurations/{config['id']}/groups", tenant_id=tenant_id
-            )
+            groups = _frontegg_get(f"/team/resources/sso/v1/configurations/{config['id']}/groups", tenant_id=tenant_id)
             config["groups"] = groups if isinstance(groups, list) else []
     return configs
 
@@ -713,10 +721,13 @@ def write_sso(tenants, dry_run, verbose):
                 logging.error(f"Failed to migrate {sso_type.upper()} SSO for tenant {tenant_name}: {e}")
                 failed += 1
 
-    print(f"SSO: {migrated} migrated, {failed} failed, {disabled} disabled (skipped), {unsupported} unsupported type (skipped)")
+    print(
+        f"SSO: {migrated} migrated, {failed} failed, {disabled} disabled (skipped), {unsupported} unsupported type (skipped)"
+    )
 
 
 # --- Top-level Orchestrator ---
+
 
 def migrate_frontegg(dry_run, verbose, with_sso=False):
     """
@@ -758,11 +769,7 @@ def migrate_frontegg(dry_run, verbose, with_sso=False):
     print(f"Fetched {len(roles)} roles from Frontegg")
 
     # Collect all permission IDs referenced by roles so built-ins used by roles get created
-    referenced_perm_ids = {
-        perm_id
-        for role in roles
-        for perm_id in role.get("permissions", [])
-    }
+    referenced_perm_ids = {perm_id for role in roles for perm_id in role.get("permissions", [])}
     write_permissions(permissions, dry_run, verbose, referenced_perm_ids=referenced_perm_ids)
 
     write_roles(roles, dry_run, verbose)

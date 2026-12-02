@@ -6,10 +6,8 @@ from setup import setup_logging
 def main():
     dry_run = False
     verbose = False
-    with_passwords = False
     with_sso = False
     passwords_file_path = ""
-    from_json = False
     json_file_path = ""
 
     # General Tool Flags
@@ -61,18 +59,18 @@ def main():
     SSO_SUPPORTED_PROVIDERS = {"frontegg", "auth0"}
     if args.with_sso_migration:
         if provider not in SSO_SUPPORTED_PROVIDERS:
-            print(f"Error: --with-sso-migration is not yet supported for '{provider}'. Supported providers: {', '.join(sorted(SSO_SUPPORTED_PROVIDERS))}")
+            print(
+                f"Error: --with-sso-migration is not yet supported for '{provider}'. Supported providers: {', '.join(sorted(SSO_SUPPORTED_PROVIDERS))}"
+            )
             return
         with_sso = True
 
     # Auth0 Flags
     if args.with_passwords:
         passwords_file_path = args.with_passwords[0]
-        with_passwords = True
 
     if args.from_json:
         json_file_path = args.from_json[0]
-        from_json = True
 
     setup_logging(provider)
 

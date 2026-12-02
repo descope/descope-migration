@@ -2,6 +2,7 @@
 
 Run: python -m unittest discover -s tests
 """
+
 import os
 import sys
 import unittest
@@ -11,8 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("DESCOPE_PROJECT_ID", "P" + "x" * 27)
 os.environ.setdefault("DESCOPE_MANAGEMENT_KEY", "test")
 
-import frontegg_migration as fm  # noqa: E402
-from utils import decode_cert  # noqa: E402
+import frontegg_migration as fm
+from utils import decode_cert
 
 PEM = "-----BEGIN CERTIFICATE-----\nMIIBAA==\n-----END CERTIFICATE-----"
 
@@ -21,10 +22,15 @@ PERMS = [
     {"id": "p2", "key": "fe.secure.read", "name": "FE", "description": "", "fePermission": True},
     {"id": "p3", "key": "fe.unused", "name": "FE2", "description": "", "fePermission": True},
 ]
-ROLES = [{"id": "r1", "key": "admin", "name": "Admin", "description": "", "tenantId": None, "permissions": ["p1", "p2"]}]
+ROLES = [
+    {"id": "r1", "key": "admin", "name": "Admin", "description": "", "tenantId": None, "permissions": ["p1", "p2"]}
+]
 TENANT_PAGES = [
     {"items": [{"tenantId": "t1", "name": "Acme"}], "_metadata": {"totalItems": 2, "totalPages": 2}},
-    {"items": [{"tenantId": "t2", "name": "Beta", "domain": "beta.com"}], "_metadata": {"totalItems": 2, "totalPages": 2}},
+    {
+        "items": [{"tenantId": "t2", "name": "Beta", "domain": "beta.com"}],
+        "_metadata": {"totalItems": 2, "totalPages": 2},
+    },
 ]
 USERS = {
     "items": [
@@ -93,9 +99,14 @@ class FronteggMigrationTest(unittest.TestCase):
         self.descope = mock.MagicMock()
         self.descope.mgmt.user.invite_batch.return_value = {"createdUsers": [{}], "failedUsers": []}
         # t2 already exists in Descope with its own domain and settings
-        self.descope.mgmt.tenant.create.side_effect = lambda name, id: (_ for _ in ()).throw(Exception("exists")) if id == "t2" else None
+        self.descope.mgmt.tenant.create.side_effect = lambda name, id: (
+            (_ for _ in ()).throw(Exception("exists")) if id == "t2" else None
+        )
         self.descope.mgmt.tenant.load.return_value = {
-            "name": "Beta (Descope)", "selfProvisioningDomains": ["old.com"], "enforceSSO": True, "customAttributes": {"a": 1},
+            "name": "Beta (Descope)",
+            "selfProvisioningDomains": ["old.com"],
+            "enforceSSO": True,
+            "customAttributes": {"a": 1},
         }
         p2 = mock.patch.object(fm, "descope_client", self.descope)
         p2.start()
@@ -112,7 +123,9 @@ class FronteggMigrationTest(unittest.TestCase):
         self.assertEqual(["t1", "t2"], [c.kwargs["id"] for c in m.tenant.create.call_args_list])
 
         # Built-in permission referenced by a role is created; unreferenced built-in is not
-        self.assertEqual(["docs.read", "fe.secure.read"], [c.kwargs["name"] for c in m.permission.create.call_args_list])
+        self.assertEqual(
+            ["docs.read", "fe.secure.read"], [c.kwargs["name"] for c in m.permission.create.call_args_list]
+        )
 
         # Role created once, by key, with resolved permission names
         m.role.create.assert_called_once()
@@ -129,8 +142,10 @@ class FronteggMigrationTest(unittest.TestCase):
 
         # Existing tenant keeps its name/settings and gets the Frontegg domain merged in
         upd = m.tenant.update.call_args.kwargs
-        self.assertEqual(("t2", "Beta (Descope)", ["old.com", "beta.com"], True, {"a": 1}),
-                         (upd["id"], upd["name"], upd["self_provisioning_domains"], upd["enforce_sso"], upd["custom_attributes"]))
+        self.assertEqual(
+            ("t2", "Beta (Descope)", ["old.com", "beta.com"], True, {"a": 1}),
+            (upd["id"], upd["name"], upd["self_provisioning_domains"], upd["enforce_sso"], upd["custom_attributes"]),
+        )
 
         # Only the enabled SAML config is migrated, with derived entity ID, PEM cert and group mapping
         m.sso.configure_saml_settings.assert_called_once()
