@@ -311,14 +311,9 @@ def create_descope_user(user, hash_params):
         return success, False, False, login_id
 
     except AuthException as error:
-        log.error(f"Unable to create user. {user}")
-        log.error(f"Error: {error.error_message}")
-        return (
-            False,
-            False,
-            False,
-            user.get("user_id") + " Reason: " + error.error_message,
-        )
+        user_id = user.get("_data", {}).get("localId")
+        log.error(f"Unable to create user {user_id}. Error: {error.error_message}")
+        return False, False, False, f"{user_id} Reason: {error.error_message}"
 
 
 ### End Descope Actions:
