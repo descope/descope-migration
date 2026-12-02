@@ -1,5 +1,4 @@
 import json
-import logging
 import os
 import re
 import time
@@ -15,7 +14,7 @@ from descope.management.sso_settings import (
 )
 from dotenv import load_dotenv
 
-from setup import initialize_descope
+from setup import initialize_descope, log
 from utils import (
     api_request_with_retry,
     create_custom_attributes_in_descope,
@@ -84,7 +83,7 @@ def get_frontegg_access_token():
         _access_token = data.get("token")
         _token_expiry = time.time() + data.get("expiresIn", 3600) - 60  # Refresh 1 min before expiry
         return _access_token
-    logging.error(f"Failed to get Frontegg access token ({response.status_code}): {response.text}")
+    log.error(f"Failed to get Frontegg access token ({response.status_code}): {response.text}")
     return None
 
 
@@ -114,12 +113,12 @@ def _frontegg_get(path, tenant_id=None):
     """GET a Frontegg API path. Returns parsed JSON, or None on failure (already logged)."""
     headers = _get_auth_headers(tenant_id)
     if not headers:
-        logging.error(f"Cannot call {path}: no valid Frontegg access token")
+        log.error(f"Cannot call {path}: no valid Frontegg access token")
         return None
     response = api_request_with_retry("get", f"{FRONTEGG_API_URL}{path}", headers)
     if response is None or response.status_code != 200:
         status = response.status_code if response is not None else "no response"
-        logging.error(f"Frontegg GET {path} failed ({status})")
+        log.error(f"Frontegg GET {path} failed ({status})")
         return None
     return response.json()
 
@@ -140,7 +139,7 @@ def _fetch_paginated(path, id_key="id", limit=200):
     while page < total_pages:
         data = _frontegg_get(f"{path}{sep}_limit={limit}&_offset={page}")
         if data is None:
-            logging.error(f"Stopped paginating {path} at page {page}; results are incomplete")
+            log.error(f"Stopped paginating {path} at page {page}; results are incomplete")
             break
         items = data.get("items", []) if isinstance(data, dict) else data
         if not items:
@@ -158,28 +157,28 @@ def _fetch_paginated(path, id_key="id", limit=200):
 def fetch_frontegg_tenants():
     """Fetch all tenants (GET /tenants/resources/tenants/v2, paginated)."""
     tenants = _fetch_paginated("/tenants/resources/tenants/v2", id_key="tenantId")
-    logging.info(f"Fetched {len(tenants)} tenants from Frontegg")
+    log.debug(f"Fetched {len(tenants)} tenants from Frontegg")
     return tenants
 
 
 def fetch_frontegg_permissions():
     """Fetch all permissions (GET /identity/resources/permissions/v1 returns a plain array, no pagination)."""
     permissions = _frontegg_get("/identity/resources/permissions/v1") or []
-    logging.info(f"Fetched {len(permissions)} permissions from Frontegg")
+    log.debug(f"Fetched {len(permissions)} permissions from Frontegg")
     return permissions
 
 
 def fetch_frontegg_roles():
     """Fetch all roles across all tenants (GET /identity/resources/roles/v1 returns a plain array, no pagination)."""
     roles = _frontegg_get("/identity/resources/roles/v1") or []
-    logging.info(f"Fetched {len(roles)} roles from Frontegg")
+    log.debug(f"Fetched {len(roles)} roles from Frontegg")
     return roles
 
 
 def fetch_frontegg_users():
     """Fetch all users in the environment (GET /identity/resources/users/v3, paginated, no tenant header)."""
     users = _fetch_paginated("/identity/resources/users/v3")
-    logging.info(f"Fetched {len(users)} users from Frontegg")
+    log.debug(f"Fetched {len(users)} users from Frontegg")
     return users
 
 
@@ -206,13 +205,13 @@ def fetch_frontegg_user_roles(users, chunk_size=100):
             query = "&".join(f"ids={uid}" for uid in user_ids[i : i + chunk_size])
             rows = _frontegg_get(f"/identity/resources/users/v3/roles?{query}", tenant_id=tenant_id)
             if not isinstance(rows, list):
-                logging.error(
+                log.error(
                     f"Could not fetch user roles for tenant {tenant_id}; those users will be migrated without roles"
                 )
                 continue
             for row in rows:
                 role_map[(row.get("userId"), row.get("tenantId") or tenant_id)] = row.get("roleIds") or []
-    logging.info(f"Fetched role assignments for {len(role_map)} user-tenant memberships")
+    log.debug(f"Fetched role assignments for {len(role_map)} user-tenant memberships")
     return role_map
 
 
@@ -244,9 +243,9 @@ def write_tenants(tenants, dry_run, verbose):
 
         if dry_run:
             present_ids.add(tenant_id)
-            print(f"[DRY RUN] Would create tenant: {name} (id: {tenant_id})")
+            log.info(f"[DRY RUN] Would create tenant: {name} (id: {tenant_id})")
             if verbose and domain:
-                print(f"  Domain: {domain}")
+                log.info(f"  Domain: {domain}")
             continue
 
         existing = None
@@ -255,18 +254,18 @@ def write_tenants(tenants, dry_run, verbose):
             created_count += 1
             present_ids.add(tenant_id)
             if verbose:
-                logging.info(f"Created tenant: {name} (id: {tenant_id})")
+                log.debug(f"Created tenant: {name} (id: {tenant_id})")
         except Exception as e:
             try:
                 existing = descope_client.mgmt.tenant.load(tenant_id)
             except Exception:
-                logging.error(f"Failed to create tenant {name} (id: {tenant_id}): {e}")
+                log.error(f"Failed to create tenant {name} (id: {tenant_id}): {e}")
                 failed_count += 1
                 continue
             existing_count += 1
             present_ids.add(tenant_id)
             if verbose:
-                logging.info(f"Tenant already exists, updating domain only: {name} (id: {tenant_id})")
+                log.debug(f"Tenant already exists, updating domain only: {name} (id: {tenant_id})")
 
         if domain and not (existing and domain in (existing.get("selfProvisioningDomains") or [])):
             try:
@@ -282,10 +281,10 @@ def write_tenants(tenants, dry_run, verbose):
                     disabled=(existing or {}).get("disabled", False),
                 )
             except Exception as e:
-                logging.warning(f"Failed to set domain {domain} for tenant {tenant_id}: {e}")
+                log.warning(f"Failed to set domain {domain} for tenant {tenant_id}: {e}")
 
     if not dry_run:
-        print(f"Tenants: {created_count} created, {existing_count} already existed, {failed_count} failed")
+        log.info(f"Tenants: {created_count} created, {existing_count} already existed, {failed_count} failed")
     return present_ids
 
 
@@ -324,7 +323,7 @@ def write_permissions(permissions, dry_run, verbose, referenced_perm_ids=None):
         # Skip built-in Frontegg permissions unless a role actually references them
         if is_builtin and (referenced_perm_ids is None or perm_id not in referenced_perm_ids):
             if verbose:
-                logging.debug(f"Skipping built-in Frontegg permission: {perm_name}")
+                log.debug(f"Skipping built-in Frontegg permission: {perm_name}")
             continue
 
         # Deduplicate: Frontegg can have many IDs sharing the same permission name
@@ -333,29 +332,29 @@ def write_permissions(permissions, dry_run, verbose, referenced_perm_ids=None):
         already_created_names.add(perm_name)
 
         if dry_run:
-            print(f"[DRY RUN] Would create permission: {perm_name}")
+            log.info(f"[DRY RUN] Would create permission: {perm_name}")
             if verbose:
-                print(f"  ID: {perm_id}, Description: {perm_desc}")
+                log.info(f"  ID: {perm_id}, Description: {perm_desc}")
             continue
 
         try:
             descope_client.mgmt.permission.create(name=perm_name, description=perm_desc)
             created_count += 1
             if verbose:
-                logging.info(f"Created permission: {perm_name}")
+                log.debug(f"Created permission: {perm_name}")
         except Exception as e:
             err_str = str(e)
             if "E024104" in err_str or "already exist" in err_str.lower():
                 # Permission already exists in Descope — treat as success
                 skipped_count += 1
                 if verbose:
-                    logging.info(f"Permission already exists, skipping: {perm_name}")
+                    log.debug(f"Permission already exists, skipping: {perm_name}")
             else:
-                logging.error(f"Failed to create permission {perm_name}: {e}")
+                log.error(f"Failed to create permission {perm_name}: {e}")
                 failed_count += 1
 
     if not dry_run:
-        print(f"Permissions: {created_count} created, {skipped_count} already existed, {failed_count} failed")
+        log.info(f"Permissions: {created_count} created, {skipped_count} already existed, {failed_count} failed")
 
 
 def write_roles(roles, dry_run, verbose):
@@ -389,15 +388,15 @@ def write_roles(roles, dry_run, verbose):
             if resolved:
                 permission_names.append(resolved)
             else:
-                logging.warning(f"Permission ID {perm_ref} not found in map for role {role_name}")
+                log.warning(f"Permission ID {perm_ref} not found in map for role {role_name}")
 
         # Always populate the map, even in dry_run (needed for user resolution)
         _role_id_to_name[role_id] = role_name
 
         if dry_run:
-            print(f"[DRY RUN] Would create role: {role_name} (tenant: {tenant_id or 'project-level'})")
+            log.info(f"[DRY RUN] Would create role: {role_name} (tenant: {tenant_id or 'project-level'})")
             if verbose:
-                print(f"  ID: {role_id}, Permissions: {permission_names}")
+                log.info(f"  ID: {role_id}, Permissions: {permission_names}")
             continue
 
         try:
@@ -409,17 +408,17 @@ def write_roles(roles, dry_run, verbose):
             )
             created_count += 1
             if verbose:
-                logging.info(f"Created role: {role_name}")
+                log.debug(f"Created role: {role_name}")
         except Exception as e:
             if "E024209" in str(e) or "already exist" in str(e).lower():
                 existing_count += 1
-                logging.warning(f"Role already exists in Descope, left unchanged: {role_name}")
+                log.warning(f"Role already exists in Descope, left unchanged: {role_name}")
             else:
-                logging.error(f"Failed to create role {role_name}: {e}")
+                log.error(f"Failed to create role {role_name}: {e}")
                 failed_count += 1
 
     if not dry_run:
-        print(
+        log.info(
             f"Roles: {created_count} created, {existing_count} already existed (left unchanged), {failed_count} failed"
         )
 
@@ -457,7 +456,7 @@ def write_users(users, dry_run, verbose, user_roles=None, tenant_ids=None):
     for user in users:
         login_id = user.get("email") or user.get("id")
         if not login_id:
-            logging.warning(f"Skipping user with no email or id: {user.get('id')}")
+            log.warning(f"Skipping user with no email or id: {user.get('id')}")
             continue
 
         # Display name: skip if it looks like an LDAP CN= value
@@ -488,7 +487,7 @@ def write_users(users, dry_run, verbose, user_roles=None, tenant_ids=None):
             if not tenant_id:
                 continue
             if tenant_ids is not None and tenant_id not in tenant_ids:
-                logging.warning(f"User {login_id}: tenant {tenant_id} was not migrated, dropping that membership")
+                log.warning(f"User {login_id}: tenant {tenant_id} was not migrated, dropping that membership")
                 continue
             role_ids = user_roles.get((user.get("id"), tenant_id))
             if role_ids is None:
@@ -513,10 +512,12 @@ def write_users(users, dry_run, verbose, user_roles=None, tenant_ids=None):
 
     if dry_run:
         total_tenant_assocs = sum(len(u.user_tenants or []) for u in prepared_users)
-        print(f"[DRY RUN] Would create {len(prepared_users)} users with {total_tenant_assocs} tenant associations")
+        log.info(f"[DRY RUN] Would create {len(prepared_users)} users with {total_tenant_assocs} tenant associations")
         if verbose:
             for u in prepared_users:
-                print(f"  User: {u.login_id}, tenants: {[(t.tenant_id, t.role_names) for t in u.user_tenants or []]}")
+                log.info(
+                    f"  User: {u.login_id}, tenants: {[(t.tenant_id, t.role_names) for t in u.user_tenants or []]}"
+                )
         return
 
     batch_size = 500
@@ -527,19 +528,17 @@ def write_users(users, dry_run, verbose, user_roles=None, tenant_ids=None):
         try:
             resp = descope_client.mgmt.user.invite_batch(users=batch, send_mail=False, send_sms=False)
         except Exception as e:
-            logging.error(f"Failed to create user batch starting at index {i}: {e}")
+            log.error(f"Failed to create user batch starting at index {i}: {e}")
             total_failed += len(batch)
             continue
         failed = resp.get("failedUsers") or []
         for f in failed:
-            logging.error(f"Failed to create user {f.get('user', {}).get('loginIds')}: {f.get('failure')}")
+            log.error(f"Failed to create user {f.get('user', {}).get('loginIds')}: {f.get('failure')}")
         total_failed += len(failed)
         total_created += len(resp.get("createdUsers") or [])
-        logging.info(
-            f"Batch {i // batch_size + 1}: {len(resp.get('createdUsers') or [])} created, {len(failed)} failed"
-        )
+        log.debug(f"Batch {i // batch_size + 1}: {len(resp.get('createdUsers') or [])} created, {len(failed)} failed")
 
-    print(f"Users: {total_created} created, {total_failed} failed")
+    log.info(f"Users: {total_created} created, {total_failed} failed")
 
 
 # --- SSO Migration ---
@@ -651,7 +650,7 @@ def write_sso(tenants, dry_run, verbose):
             try:
                 if sso_type == "saml":
                     if dry_run:
-                        print(f"[DRY RUN] Would create SAML SSO for tenant: {tenant_name} (domains: {domains})")
+                        log.info(f"[DRY RUN] Would create SAML SSO for tenant: {tenant_name} (domains: {domains})")
                         migrated += 1
                         continue
 
@@ -678,17 +677,17 @@ def write_sso(tenants, dry_run, verbose):
                     )
                     migrated += 1
                     if verbose:
-                        logging.info(f"Created SAML SSO for tenant: {tenant_name}")
+                        log.debug(f"Created SAML SSO for tenant: {tenant_name}")
 
                 elif sso_type == "oidc":
                     if dry_run:
-                        print(f"[DRY RUN] Would create OIDC SSO for tenant: {tenant_name} (domains: {domains})")
+                        log.info(f"[DRY RUN] Would create OIDC SSO for tenant: {tenant_name} (domains: {domains})")
                         migrated += 1
                         continue
 
                     discovery = _discover_oidc(sso.get("ssoEndpoint")) or {}
                     if not discovery:
-                        logging.warning(
+                        log.warning(
                             f"No OIDC discovery document found for tenant {tenant_name}; "
                             "issuer/token/userinfo/JWKS URLs must be completed in the Descope console"
                         )
@@ -711,17 +710,17 @@ def write_sso(tenants, dry_run, verbose):
                     )
                     migrated += 1
                     if verbose:
-                        logging.info(f"Created OIDC SSO for tenant: {tenant_name}")
+                        log.debug(f"Created OIDC SSO for tenant: {tenant_name}")
 
                 else:
-                    logging.warning(f"Unknown SSO type '{sso_type}' for tenant {tenant_name}, skipping")
+                    log.warning(f"Unknown SSO type '{sso_type}' for tenant {tenant_name}, skipping")
                     unsupported += 1
 
             except Exception as e:
-                logging.error(f"Failed to migrate {sso_type.upper()} SSO for tenant {tenant_name}: {e}")
+                log.error(f"Failed to migrate {sso_type.upper()} SSO for tenant {tenant_name}: {e}")
                 failed += 1
 
-    print(
+    log.info(
         f"SSO: {migrated} migrated, {failed} failed, {disabled} disabled (skipped), {unsupported} unsupported type (skipped)"
     )
 
@@ -747,26 +746,25 @@ def migrate_frontegg(dry_run, verbose, with_sso=False):
     """
     token = get_frontegg_access_token()
     if not token:
-        logging.error("Failed to obtain Frontegg access token. Exiting.")
-        print("ERROR: Failed to obtain Frontegg access token. Check credentials.")
+        log.error("Failed to obtain Frontegg access token. Check credentials.")
         return
 
-    print("Starting Frontegg to Descope migration...")
+    log.info("Starting Frontegg to Descope migration...")
     if dry_run:
-        print("[DRY RUN MODE] No changes will be written to Descope.")
+        log.info("[DRY RUN MODE] No changes will be written to Descope.")
 
     # 1. Tenants (must come first -- users reference tenant IDs)
     tenants = fetch_frontegg_tenants()
-    print(f"Fetched {len(tenants)} tenants from Frontegg")
+    log.info(f"Fetched {len(tenants)} tenants from Frontegg")
     tenant_ids = write_tenants(tenants, dry_run, verbose)
 
     # 2. Permissions (must come before roles -- roles reference permission IDs)
     permissions = fetch_frontegg_permissions()
-    print(f"Fetched {len(permissions)} permissions from Frontegg")
+    log.info(f"Fetched {len(permissions)} permissions from Frontegg")
 
     # 3. Roles — fetched early so we know which permission IDs are actually needed
     roles = fetch_frontegg_roles()
-    print(f"Fetched {len(roles)} roles from Frontegg")
+    log.info(f"Fetched {len(roles)} roles from Frontegg")
 
     # Collect all permission IDs referenced by roles so built-ins used by roles get created
     referenced_perm_ids = {perm_id for role in roles for perm_id in role.get("permissions", [])}
@@ -776,13 +774,13 @@ def migrate_frontegg(dry_run, verbose, with_sso=False):
 
     # 4. SSO (after roles -- needs _role_id_to_name for role mapping)
     if with_sso:
-        print("Migrating SSO settings per tenant...")
+        log.info("Migrating SSO settings per tenant...")
         write_sso(tenants, dry_run, verbose)
 
     # 5. Users (after roles; needs _role_id_to_name for two-pass write)
     users = fetch_frontegg_users()
-    print(f"Fetched {len(users)} users from Frontegg")
+    log.info(f"Fetched {len(users)} users from Frontegg")
     user_roles = fetch_frontegg_user_roles(users)
     write_users(users, dry_run, verbose, user_roles=user_roles, tenant_ids=tenant_ids)
 
-    print("Frontegg migration complete.")
+    log.info("Frontegg migration complete.")
