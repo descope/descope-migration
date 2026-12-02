@@ -1,5 +1,7 @@
 # ignore all json files
 *.json
+!release-please-config.json
+!.release-please-manifest.json
 
 __pycache__/
 
@@ -7,6 +9,8 @@ __pycache__/
 *.env
 
 /venv
+.venv/
+.ruff_cache/
 
 # ignore everything in creds and logs
 creds/*

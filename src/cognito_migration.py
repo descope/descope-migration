@@ -1,15 +1,12 @@
-import json
-import os
-import requests
-from dotenv import load_dotenv
 import logging
-import time
-import boto3
-from botocore.exceptions import NoCredentialsError, ClientError
+import os
+
 import bcrypt
+import boto3
+from botocore.exceptions import ClientError, NoCredentialsError
+from dotenv import load_dotenv
 
 from setup import initialize_descope
-
 from utils import create_custom_attributes_in_descope
 
 DESCOPE_API_URL = "https://api.descope.com"
@@ -57,9 +54,7 @@ def fetch_cognito_users():
 
     while True:
         if pagination_token:
-            response = client.list_users(
-                UserPoolId=user_pool_id, PaginationToken=pagination_token
-            )
+            response = client.list_users(UserPoolId=user_pool_id, PaginationToken=pagination_token)
         else:
             response = client.list_users(UserPoolId=user_pool_id)
 
@@ -88,9 +83,7 @@ def fetch_cognito_user_groups():
 
     while True:
         if pagination_token:
-            response = client.list_groups(
-                UserPoolId=user_pool_id, NextToken=pagination_token
-            )
+            response = client.list_groups(UserPoolId=user_pool_id, NextToken=pagination_token)
         else:
             response = client.list_groups(UserPoolId=user_pool_id)
 
@@ -128,9 +121,7 @@ def get_users_in_group(group_name):
                 NextToken=pagination_token,
             )
         else:
-            response = client.list_users_in_group(
-                UserPoolId=user_pool_id, GroupName=group_name
-            )
+            response = client.list_users_in_group(UserPoolId=user_pool_id, GroupName=group_name)
 
         all_users.extend(response["Users"])
 
@@ -164,8 +155,10 @@ def process_users(api_response_users, schema_attributes, dry_run):
     total_users_migrated = []
 
     schema_attr_names = {attr["Name"] for attr in schema_attributes}
-    #Gets the custom Attributes from Schema and makes a Dict {custom_attr_name:custom_attr_datatype}
-    custom_attr_dict = {attr["Name"]:attr["AttributeDataType"] for attr in schema_attributes if attr["Name"].startswith("custom:")}
+    # Gets the custom Attributes from Schema and makes a Dict {custom_attr_name:custom_attr_datatype}
+    custom_attr_dict = {
+        attr["Name"]: attr["AttributeDataType"] for attr in schema_attributes if attr["Name"].startswith("custom:")
+    }
 
     # Create custom attributes in Descope if they exist
     if custom_attr_dict:
@@ -174,11 +167,7 @@ def process_users(api_response_users, schema_attributes, dry_run):
     for user in api_response_users:
         # Extract the 'sub' attribute (unique identifier in Cognito)
         cognito_user_id = next(
-            (
-                attr["Value"]
-                for attr in user.get("Attributes", [])
-                if attr["Name"] == "sub"
-            ),
+            (attr["Value"] for attr in user.get("Attributes", []) if attr["Name"] == "sub"),
             None,
         )
 
@@ -187,12 +176,10 @@ def process_users(api_response_users, schema_attributes, dry_run):
 
         descope_user_data = {
             "loginId": None,
-            "customAttributes": {"username": username, "sub": cognito_user_id}
-            if cognito_user_id and username
-            else {},
+            "customAttributes": {"username": username, "sub": cognito_user_id} if cognito_user_id and username else {},
             "test": False,
         }
-        
+
         # Dynamically set other attributes based on the Cognito schema
         for attribute in user.get("Attributes", []):
             attr_name = attribute["Name"]
@@ -211,9 +198,10 @@ def process_users(api_response_users, schema_attributes, dry_run):
                     descope_user_data["customAttributes"][attr_name] = attr_value
                 elif attr_name != "sub" and (attr_name in custom_attr_dict):
                     # Handle custom attributes from cognito marked with "custom:"
-                    descope_user_data["customAttributes"][attr_name] = attr_value if custom_attr_dict[attr_name] == 'String' else float(attr_value)
+                    descope_user_data["customAttributes"][attr_name] = (
+                        attr_value if custom_attr_dict[attr_name] == "String" else float(attr_value)
+                    )
 
-      
         if dry_run:
             # if verbose:
             #     print(
@@ -238,13 +226,13 @@ def process_users(api_response_users, schema_attributes, dry_run):
 
             descope_client.mgmt.user.activate(login_id=descope_user_data["loginId"])
             logging.info(f"User {user_email} successfully created in Descope")
-            
+
             # if verbose:
             #     print(f"User {user_email} successfully created in Descope")
             total_users_migrated.append(username)
         except Exception as e:
-            logging.error(f"Failed to create user {user_email}: {str(e)}")
-        
+            logging.error(f"Failed to create user {user_email}: {e!s}")
+
     return total_users_migrated
 
 
@@ -274,15 +262,13 @@ def process_user_groups(cognito_groups, dry_run):
             total_user_groups_migrated.append(group_name)
 
         except Exception as e:
-            logging.error(f"Failed to create role {group_name}: {str(e)}")
+            logging.error(f"Failed to create role {group_name}: {e!s}")
         # Fetch users in this group from Cognito
         cognito_users_in_group = get_users_in_group(group_name)
 
         # Associate these users with the role in Descope
         if not dry_run:
-            associate_users_with_role_in_descope(
-                cognito_users_in_group, descope_role_data["name"]
-            )
+            associate_users_with_role_in_descope(cognito_users_in_group, descope_role_data["name"])
     return total_user_groups_migrated
 
 
@@ -301,22 +287,18 @@ def associate_users_with_role_in_descope(users, role_name):
         )
 
         try:
-            descope_client.mgmt.user.add_roles(
-                login_id=descope_login_id, role_names=[role_name]
-            )
-            logging.info(
-                f"User {descope_login_id} successfully associated with role {role_name}"
-            )
+            descope_client.mgmt.user.add_roles(login_id=descope_login_id, role_names=[role_name])
+            logging.info(f"User {descope_login_id} successfully associated with role {role_name}")
         except Exception as e:
-            logging.error(
-                f"Failed to associate user {descope_login_id} with role {role_name}: {str(e)}"
-            )
+            logging.error(f"Failed to associate user {descope_login_id} with role {role_name}: {e!s}")
+
 
 ### End Process Functions
 
 ### Begin Main Migration Function
 
-def migrate_cognito(dry_run,verbose):
+
+def migrate_cognito(dry_run, verbose):
 
     schema_attributes = get_cognito_user_pool_schema()
 
@@ -353,15 +335,13 @@ def migrate_cognito(dry_run,verbose):
         if verbose:
             for user in cognito_users:
                 print(f"\tUser: {user['Username']}")
-        
+
         print("=================== User Group Migration =============================")
         print(f"Cognito User Groups found {num_groups_found}")
         print(f"Would try to migrate {num_groups_found} User Groups")
         if verbose:
             for group in cognito_groups:
                 print(f"\tUser Group: {group['GroupName']}")
-
-
 
 
 ### End Main Migration Function

@@ -1,0 +1,32 @@
+[project]
+name = "descope-migration"
+version = "1.0.0"
+description = "Migrate users, roles and tenants from third-party identity providers to Descope"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "bcrypt",
+    "boto3",
+    "descope",
+    "firebase-admin",
+    "python-dotenv",
+    "requests",
+]
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.uv]
+package = false
+# Transitive floors pinned to avoid known vulnerabilities.
+constraint-dependencies = ["protobuf>=5.29.6", "pyasn1>=0.6.2"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B"]
+# Migration scripts log via the root logger and swallow per-item failures on purpose.
+ignore = ["LOG015", "BLE001", "S110", "SIM102", "SIM103", "PERF402"]

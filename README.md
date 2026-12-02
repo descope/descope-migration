@@ -19,20 +19,13 @@ This currently tool supports the following third-party services:
 git clone git@github.com:descope/descope-migration.git
 ```
 
-2. Create a Virtual Environment
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the dependencies:
 
 ```
-python3 -m venv venv
-source venv/bin/activate
+uv sync
 ```
 
-3. Install the Necessary Python libraries
-
-```
-pip3 install -r requirements.txt
-```
-
-4. Follow the guide for your specific third-party 
+3. Follow the guide for your specific third-party 
     - [Auth0](https://docs.descope.com/migrate/auth0)
     - [AWS Cognito](https://docs.descope.com/migrate/cognito)
     - [Firebase](https://docs.descope.com/migrate/firebase)
@@ -56,7 +49,7 @@ The following are supported:
 
 Use:
 ```
-python3 src/main.py auth0
+uv run src/main.py auth0
 ```
 
 #### Guides for each provider 
@@ -77,7 +70,7 @@ If you want to see what users and other information will be migrated before actu
 The `--dry-run` flag can be used by all third-parties:
 
 ```
-python3 src/main.py provider --dry-run
+uv run src/main.py provider --dry-run
 ```
 
 #### Live Run 
@@ -85,7 +78,7 @@ python3 src/main.py provider --dry-run
 To live run exclude the `--dry-run` flag:
 
 ```
-python3 src/main.py provider 
+uv run src/main.py provider 
 ```
 ### SSO Migration
 
@@ -106,12 +99,12 @@ For SSO-enabled organizations, users are automatically created with a `{nameid}-
 
 Use:
 ```
-python3 src/main.py auth0 --with-sso-migration
+uv run src/main.py auth0 --with-sso-migration
 ```
 
 Can be combined with `--dry-run`:
 ```
-python3 src/main.py auth0 --dry-run --with-sso-migration
+uv run src/main.py auth0 --dry-run --with-sso-migration
 ```
 
 #### Frontegg
@@ -129,12 +122,12 @@ For OIDC, Frontegg stores only the authorization endpoint. The tool looks up the
 
 Use:
 ```
-python3 src/main.py frontegg --with-sso-migration
+uv run src/main.py frontegg --with-sso-migration
 ```
 
 Can be combined with `--dry-run`:
 ```
-python3 src/main.py frontegg --dry-run --with-sso-migration
+uv run src/main.py frontegg --dry-run --with-sso-migration
 ```
 
 ### Verbose
@@ -144,9 +137,20 @@ Exclude the flag to get a more compact printout.
 
 Use:
 ```
-Dry Run Verbose: python3 src/main.py --dry-run -v
-Live Run Verbose: python3 src/main.py -v
+Dry Run Verbose: uv run src/main.py provider --dry-run -v
+Live Run Verbose: uv run src/main.py provider -v
 ```
+
+## Development 🛠️
+
+```
+uv run ruff check
+uv run ruff format
+uv run python -m unittest discover -s tests
+```
+
+Releases are managed by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/).
+
 ## Issue Reporting ⚠️
 
 For any issues or suggestions, feel free to open an issue in the GitHub repository.
