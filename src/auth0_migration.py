@@ -1,5 +1,4 @@
 import json
-import logging
 import os
 
 from descope import (
@@ -19,7 +18,7 @@ from descope.management.sso_settings import (
 )
 from dotenv import load_dotenv
 
-from setup import initialize_descope
+from setup import initialize_descope, log
 from utils import (
     api_request_with_retry,
     create_custom_attributes_in_descope,
@@ -66,7 +65,7 @@ def fetch_auth0_users_from_file(file_path):
                 headers=headers,
             )
             if response is None or response.status_code != 200:
-                logging.error(
+                log.error(
                     f"Error fetching Auth0 users. Status code: {response.status_code if response is not None else 'no response'}"
                 )
                 break  # Consider breaking instead of returning to continue with the next user
@@ -96,7 +95,7 @@ def fetch_auth0_users():
             headers=headers,
         )
         if response is None or response.status_code != 200:
-            logging.error(
+            log.error(
                 f"Error fetching Auth0 users. Status code: {response.status_code if response is not None else 'no response'}"
             )
             return all_users
@@ -126,7 +125,7 @@ def fetch_auth0_roles():
             headers=headers,
         )
         if response is None or response.status_code != 200:
-            logging.error(
+            log.error(
                 f"Error fetching Auth0 roles. Status code: {response.status_code if response is not None else 'no response'}"
             )
             return all_roles
@@ -157,7 +156,7 @@ def get_users_in_role(role):
             headers=headers,
         )
         if response is None or response.status_code != 200:
-            logging.error(
+            log.error(
                 f"Error fetching Auth0 users in roles. Status code: {response.status_code if response is not None else 'no response'}"
             )
             return all_users
@@ -190,7 +189,7 @@ def get_permissions_for_role(role):
             headers=headers,
         )
         if response is None or response.status_code != 200:
-            logging.error(
+            log.error(
                 f"Error fetching Auth0 permissions in roles. Status code: {response.status_code if response is not None else 'no response'}"
             )
             return all_permissions
@@ -221,7 +220,7 @@ def fetch_auth0_organizations():
             headers=headers,
         )
         if response is None or response.status_code != 200:
-            logging.error(
+            log.error(
                 f"Error fetching Auth0 organizations. Status code: {response.status_code if response is not None else 'no response'}"
             )
             return all_organizations
@@ -254,7 +253,7 @@ def fetch_auth0_organization_members(organization):
             headers=headers,
         )
         if response is None or response.status_code != 200:
-            logging.error(
+            log.error(
                 f"Error fetching Auth0 organization members. Status code: {response.status_code if response is not None else 'no response'}"
             )
             return all_members
@@ -295,14 +294,14 @@ def create_descope_role_and_permissions(role, permissions):
             if error_message_dict["errorCode"] == "E024104":
                 existing_permissions_descope.append(name)
                 permissionNames.append(name)
-                logging.error(f"Unable to create permission: {name}.")
-                logging.error(f"Status Code: {error.status_code}")
-                logging.error(f"Error: {error.error_message}")
+                log.error(f"Unable to create permission: {name}.")
+                log.error(f"Status Code: {error.status_code}")
+                log.error(f"Error: {error.error_message}")
             else:
                 failed_permissions.append(f"{name}, Reason: {error.error_message}")
-                logging.error(f"Unable to create permission: {name}.")
-                logging.error(f"Status Code: {error.status_code}")
-                logging.error(f"Error: {error.error_message}")
+                log.error(f"Unable to create permission: {name}.")
+                log.error(f"Status Code: {error.status_code}")
+                log.error(f"Error: {error.error_message}")
 
     role_name = role["name"]
     if not check_role_exists_descope(role_name):
@@ -315,9 +314,9 @@ def create_descope_role_and_permissions(role, permissions):
             )
             return True, False, success_permissions, existing_permissions_descope, failed_permissions, ""
         except AuthException as error:
-            logging.error(f"Unable to create role: {role_name}.")
-            logging.error(f"Status Code: {error.status_code}")
-            logging.error(f"Error: {error.error_message}")
+            log.error(f"Unable to create role: {role_name}.")
+            log.error(f"Status Code: {error.status_code}")
+            log.error(f"Error: {error.error_message}")
             return (
                 False,
                 False,
@@ -418,16 +417,16 @@ def create_descope_user(user):
                 try:
                     resp = descope_client.mgmt.user.deactivate(login_id=login_id)
                 except AuthException as error:
-                    logging.error("Unable to deactivate user.")
-                    logging.error(f"Status Code: {error.status_code}")
-                    logging.error(f"Error: {error.error_message}")
+                    log.error("Unable to deactivate user.")
+                    log.error(f"Status Code: {error.status_code}")
+                    log.error(f"Error: {error.error_message}")
             elif status == "enabled":
                 try:
                     resp = descope_client.mgmt.user.activate(login_id=login_id)
                 except AuthException as error:
-                    logging.error("Unable to activate user.")
-                    logging.error(f"Status Code: {error.status_code}")
-                    logging.error(f"Error: {error.error_message}")
+                    log.error("Unable to activate user.")
+                    log.error(f"Status Code: {error.status_code}")
+                    log.error(f"Error: {error.error_message}")
             return True, "", False, ""
         else:
             user_to_update = users[0]
@@ -458,9 +457,9 @@ def create_descope_user(user):
                     try:
                         resp = descope_client.mgmt.user.deactivate(login_id=login_id)
                     except AuthException as error:
-                        logging.error("Unable to deactivate user.")
-                        logging.error(f"Status Code: {error.status_code}")
-                        logging.error(f"Error: {error.error_message}")
+                        log.error("Unable to deactivate user.")
+                        log.error(f"Status Code: {error.status_code}")
+                        log.error(f"Error: {error.error_message}")
                     return None, "", True, user.get("user_id")
                 return None, "", None, ""
             additional_connections = ",".join(map(str, connections))
@@ -504,14 +503,14 @@ def create_descope_user(user):
                     resp = descope_client.mgmt.user.deactivate(login_id=login_id)
 
                 except AuthException as error:
-                    logging.error("Unable to deactivate user.")
-                    logging.error(f"Status Code: {error.status_code}")
-                    logging.error(f"Error: {error.error_message}")
+                    log.error("Unable to deactivate user.")
+                    log.error(f"Status Code: {error.status_code}")
+                    log.error(f"Error: {error.error_message}")
                 return True, user.get("name"), True, user.get("user_id")
             return True, user.get("name"), False, ""
     except AuthException as error:
-        logging.error(f"Unable to create user. {user}")
-        logging.error(f"Error: {error.error_message}")
+        log.error(f"Unable to create user. {user}")
+        log.error(f"Error: {error.error_message}")
         return (
             False,
             "",
@@ -532,10 +531,10 @@ def add_user_to_descope_role(user, role):
 
     try:
         descope_client.mgmt.user.add_roles(login_id=user, role_names=role_names)
-        logging.info("User role successfully added")
+        log.debug("User role successfully added")
         return True, ""
     except AuthException as error:
-        logging.error(f"Unable to add role to user.  Status code: {error.error_message}")
+        log.error(f"Unable to add role to user.  Status code: {error.error_message}")
         return False, f"{user} Reason: {error.error_message}"
 
 
@@ -553,8 +552,8 @@ def create_descope_tenant(organization):
         descope_client.mgmt.tenant.create(name=name, id=tenant_id)
         return True, ""
     except AuthException as error:
-        logging.error("Unable to create tenant.")
-        logging.error(f"Error:, {error.error_message}")
+        log.error("Unable to create tenant.")
+        log.error(f"Error:, {error.error_message}")
         return False, f"Tenant {name} failed to create Reason: {error.error_message}"
 
 
@@ -570,8 +569,8 @@ def add_descope_user_to_tenant(tenant, loginId):
         descope_client.mgmt.user.add_tenant(login_id=loginId, tenant_id=tenant)
         return True, ""
     except AuthException as error:
-        logging.error("Unable to add user to tenant.")
-        logging.error(f"Error:, {error.error_message}")
+        log.error("Unable to add user to tenant.")
+        log.error(f"Error:, {error.error_message}")
         return False, error.error_message
 
 
@@ -627,8 +626,8 @@ def _add_sso_login_id(primary_login_id, sso_login_id):
         )
         return True, ""
     except AuthException as error:
-        logging.error(f"Unable to add SSO login ID {sso_login_id} to user {primary_login_id}.")
-        logging.error(f"Error: {error.error_message}")
+        log.error(f"Unable to add SSO login ID {sso_login_id} to user {primary_login_id}.")
+        log.error(f"Error: {error.error_message}")
         return False, error.error_message
 
 
@@ -674,19 +673,19 @@ def process_users(api_response_users, dry_run, from_json, verbose):
     create_custom_attributes_in_descope(inital_custom_attributes)
 
     if dry_run:
-        print(f"Would migrate {len(api_response_users)} users from Auth0 to Descope")
+        log.info(f"Would migrate {len(api_response_users)} users from Auth0 to Descope")
         if verbose:
             for user in api_response_users:
-                print(f"\tUser: {user['name']}")
+                log.info(f"\tUser: {user['name']}")
 
     else:
         if from_json:
-            print(f"Starting migration of {len(api_response_users)} users found via Auth0 user Export")
+            log.info(f"Starting migration of {len(api_response_users)} users found via Auth0 user Export")
         else:
-            print(f"Starting migration of {len(api_response_users)} users found via Auth0 API")
+            log.info(f"Starting migration of {len(api_response_users)} users found via Auth0 API")
         for user in api_response_users:
             if verbose:
-                print(f"\tUser: {user['name']}")
+                log.info(f"\tUser: {user['name']}")
 
             success, merged, disabled_mismatch, user_id_error = create_descope_user(user)
             if success:
@@ -701,7 +700,7 @@ def process_users(api_response_users, dry_run, from_json, verbose):
             else:
                 failed_users.append(user_id_error)
             if successful_migrated_users % 10 == 0 and successful_migrated_users > 0 and not verbose:
-                print(f"Still working, migrated {successful_migrated_users} users.")
+                log.info(f"Still working, migrated {successful_migrated_users} users.")
     return (
         failed_users,
         successful_migrated_users,
@@ -726,17 +725,17 @@ def process_roles(auth0_roles, dry_run, verbose):
     roles_and_users = []
     failed_roles_and_users = []
     if dry_run:
-        print(f"Would migrate {len(auth0_roles)} roles from Auth0 to Descope")
+        log.info(f"Would migrate {len(auth0_roles)} roles from Auth0 to Descope")
         if verbose:
             for role in auth0_roles:
                 permissions = get_permissions_for_role(role["id"])
-                print(f"\tRole: {role['name']} with {len(permissions)} associated permissions")
+                log.info(f"\tRole: {role['name']} with {len(permissions)} associated permissions")
     else:
-        print(f"Starting migration of {len(auth0_roles)} roles found via Auth0 API")
+        log.info(f"Starting migration of {len(auth0_roles)} roles found via Auth0 API")
         for role in auth0_roles:
             permissions = get_permissions_for_role(role["id"])
             if verbose:
-                print(f"\tRole: {role['name']} with {len(permissions)} associated permissions")
+                log.info(f"\tRole: {role['name']} with {len(permissions)} associated permissions")
             (
                 success,
                 role_exists,
@@ -774,7 +773,7 @@ def process_roles(auth0_roles, dry_run, verbose):
                     )
             roles_and_users.append(f"Mapped {users_added} user to {role['name']}")
             if successful_migrated_roles % 10 == 0 and successful_migrated_roles > 0 and not verbose:
-                print(f"Still working, migrated {successful_migrated_roles} roles.")
+                log.info(f"Still working, migrated {successful_migrated_roles} roles.")
 
     return (
         failed_roles,
@@ -816,13 +815,13 @@ def process_auth0_organizations(auth0_organizations, dry_run, verbose):
     failed_users_added_tenants = []
     tenant_users = []
     if dry_run:
-        print(f"Would migrate {len(auth0_organizations)} organizations from Auth0 to Descope")
+        log.info(f"Would migrate {len(auth0_organizations)} organizations from Auth0 to Descope")
         if verbose:
             for organization in auth0_organizations:
                 org_members = fetch_auth0_organization_members(organization["id"])
-                print(f"\tOrganization: {organization['display_name']} with {len(org_members)} associated users")
+                log.info(f"\tOrganization: {organization['display_name']} with {len(org_members)} associated users")
     else:
-        print(f"Starting migration of {len(auth0_organizations)} organizations found via Auth0 API")
+        log.info(f"Starting migration of {len(auth0_organizations)} organizations found via Auth0 API")
         for organization in auth0_organizations:
             if not check_tenant_exists_descope(organization["id"]):
                 success, error = create_descope_tenant(organization)
@@ -839,16 +838,14 @@ def process_auth0_organizations(auth0_organizations, dry_run, verbose):
 
             org_members = fetch_auth0_organization_members(org_id)
             if verbose:
-                print(
+                log.info(
                     f"\tOrganization: {organization['display_name']} with {len(org_members)} associated users (SSO: {sso_enabled})"
                 )
             users_added = 0
             for user in org_members:
                 login_id = _resolve_auth0_login_id(user)
                 if not login_id:
-                    logging.warning(
-                        f"Skipping org member with no email or user_id in org {organization['display_name']}"
-                    )
+                    log.warning(f"Skipping org member with no email or user_id in org {organization['display_name']}")
                     continue
                 success, error = add_descope_user_to_tenant(org_id, login_id)
                 if success:
@@ -869,7 +866,7 @@ def process_auth0_organizations(auth0_organizations, dry_run, verbose):
                             )
             tenant_users.append(f"Associated {users_added} users with tenant: {organization['display_name']} ")
             if successful_tenant_creation % 10 == 0 and successful_tenant_creation > 0 and not verbose:
-                print(f"Still working, migrated {successful_tenant_creation} organizations.")
+                log.info(f"Still working, migrated {successful_tenant_creation} organizations.")
     return (
         successful_tenant_creation,
         tenant_exists_descope,
@@ -905,13 +902,13 @@ def process_users_with_passwords(file_path, dry_run, verbose):
     failed_password_users = []
 
     if dry_run:
-        print(f"Would migrate {len(users)} users from Auth0 with Passwords to Descope")
+        log.info(f"Would migrate {len(users)} users from Auth0 with Passwords to Descope")
         if verbose:
             for user in users:
-                print(f"\tuser: {user['name']}")
+                log.info(f"\tuser: {user['name']}")
 
     else:
-        print(f"Starting migration of {len(users)} users from Auth0 password file")
+        log.info(f"Starting migration of {len(users)} users from Auth0 password file")
         for user in users:
             extracted_user = {
                 "email_verified": user["email_verified"],
@@ -954,8 +951,8 @@ def create_users_with_passwords(user_object):
         )
         return True
     except AuthException as error:
-        logging.error("Unable to create user with password.")
-        logging.error(f"Error:, {error.error_message}")
+        log.error("Unable to create user with password.")
+        log.error(f"Error:, {error.error_message}")
         return False
 
 
@@ -981,7 +978,7 @@ def fetch_auth0_org_connections(org_id):
         headers=headers,
     )
     if response is None or response.status_code != 200:
-        logging.error(
+        log.error(
             f"Failed to fetch connections for org {org_id}: {response.status_code if response is not None else 'no response'}"
         )
         return []
@@ -1043,7 +1040,7 @@ def fetch_auth0_connection(connection_id):
         headers=headers,
     )
     if response is None or response.status_code != 200:
-        logging.error(
+        log.error(
             f"Failed to fetch connection {connection_id}: {response.status_code if response is not None else 'no response'}"
         )
         return None
@@ -1100,7 +1097,7 @@ def write_sso(organizations, dry_run, verbose):
             try:
                 if strategy == "samlp":
                     if dry_run:
-                        print(f"[DRY RUN] Would create SAML SSO for org: {org_name}")
+                        log.info(f"[DRY RUN] Would create SAML SSO for org: {org_name}")
                         migrated += 1
                         continue
 
@@ -1132,7 +1129,7 @@ def write_sso(organizations, dry_run, verbose):
                     else:
                         entity_id = entity_id or options.get("issuer", "")
                         if not entity_id:
-                            logging.warning(
+                            log.warning(
                                 f"No IdP entity ID found for org {org_name}; set it on the tenant's SSO settings in the Descope console"
                             )
                         descope_client.mgmt.sso.configure_saml_settings(
@@ -1151,11 +1148,11 @@ def write_sso(organizations, dry_run, verbose):
                         )
                     migrated += 1
                     if verbose:
-                        logging.info(f"Created SAML SSO for org: {org_name}")
+                        log.debug(f"Created SAML SSO for org: {org_name}")
 
                 elif strategy == "oidc":
                     if dry_run:
-                        print(f"[DRY RUN] Would create OIDC SSO for org: {org_name}")
+                        log.info(f"[DRY RUN] Would create OIDC SSO for org: {org_name}")
                         migrated += 1
                         continue
 
@@ -1179,13 +1176,13 @@ def write_sso(organizations, dry_run, verbose):
                     )
                     migrated += 1
                     if verbose:
-                        logging.info(f"Created OIDC SSO for org: {org_name}")
+                        log.debug(f"Created OIDC SSO for org: {org_name}")
 
             except Exception as e:
-                logging.error(f"Failed to migrate {strategy.upper()} SSO for org {org_name}: {e}")
+                log.error(f"Failed to migrate {strategy.upper()} SSO for org {org_name}: {e}")
                 failed += 1
 
-    print(f"SSO: {migrated} migrated, {failed} failed, {skipped} skipped")
+    log.info(f"SSO: {migrated} migrated, {failed} failed, {skipped} skipped")
 
 
 ### Begin Main Migration Function
@@ -1195,13 +1192,13 @@ def migrate_auth0(dry_run, verbose, passwords_file_path, json_file_path, with_ss
     """
     from_json = False
     if passwords_file_path:
-        print(f"Running with passwords from file: {passwords_file_path}")
+        log.info(f"Running with passwords from file: {passwords_file_path}")
         found_password_users, successful_password_users, failed_password_users = process_users_with_passwords(
             passwords_file_path, dry_run, verbose
         )
 
     if json_file_path:
-        print(f"Running with users from file: {json_file_path}")
+        log.info(f"Running with users from file: {json_file_path}")
         auth0_users = fetch_auth0_users_from_file(json_file_path)
         from_json = True
     else:
@@ -1235,88 +1232,88 @@ def migrate_auth0(dry_run, verbose, passwords_file_path, json_file_path, with_ss
     ) = process_auth0_organizations(auth0_organizations, dry_run, verbose)
 
     if with_sso:
-        print("Migrating SSO settings per organization...")
+        log.info("Migrating SSO settings per organization...")
         write_sso(auth0_organizations, dry_run, verbose)
     if dry_run == False:
         if passwords_file_path:
-            print("=================== Password User Migration ====================")
-            print(f"Auth0 Users password users in file {found_password_users}")
-            print(f"Successfully migrated {successful_password_users} users")
+            log.info("=================== Password User Migration ====================")
+            log.info(f"Auth0 Users password users in file {found_password_users}")
+            log.info(f"Successfully migrated {successful_password_users} users")
             if len(failed_password_users) != 0:
-                print(f"Failed to migrate {len(failed_password_users)}")
-                print("Users which failed to migrate:")
+                log.info(f"Failed to migrate {len(failed_password_users)}")
+                log.info("Users which failed to migrate:")
                 for failed_user in failed_password_users:
-                    print(failed_user)
-            print(f"Created users within Descope {successful_password_users}")
+                    log.info(failed_user)
+            log.info(f"Created users within Descope {successful_password_users}")
 
-        print("=================== User Migration =============================")
-        print(f"Auth0 Users found via API {len(auth0_users)}")
-        print(f"Successfully migrated {successful_migrated_users} users")
-        print(f"Successfully merged {len(merged_users)} users")
+        log.info("=================== User Migration =============================")
+        log.info(f"Auth0 Users found via API {len(auth0_users)}")
+        log.info(f"Successfully migrated {successful_migrated_users} users")
+        log.info(f"Successfully merged {len(merged_users)} users")
         if verbose:
             for merged_user in merged_users:
-                print(f"Merged user: {merged_user}")
+                log.info(f"Merged user: {merged_user}")
         if len(disabled_users_mismatch) != 0:
-            print(
+            log.info(
                 f"Users migrated, but disabled due to one of the merged accounts being disabled {len(disabled_users_mismatch)}"
             )
-            print(f"Users disabled due to one of the merged accounts being disabled {disabled_users_mismatch}")
+            log.info(f"Users disabled due to one of the merged accounts being disabled {disabled_users_mismatch}")
         if len(failed_users) != 0:
-            print(f"Failed to migrate {len(failed_users)}")
-            print("Users which failed to migrate:")
+            log.info(f"Failed to migrate {len(failed_users)}")
+            log.info("Users which failed to migrate:")
             for failed_user in failed_users:
-                print(failed_user)
-        print(f"Created users within Descope {successful_migrated_users - len(merged_users)}")
+                log.info(failed_user)
+        log.info(f"Created users within Descope {successful_migrated_users - len(merged_users)}")
 
-        print("=================== Role Migration =============================")
-        print(f"Auth0 Roles found via API {len(auth0_roles)}")
-        print(f"Existing roles found in Descope {roles_exist_descope}")
-        print(f"Created roles within Descope {successful_migrated_roles}")
+        log.info("=================== Role Migration =============================")
+        log.info(f"Auth0 Roles found via API {len(auth0_roles)}")
+        log.info(f"Existing roles found in Descope {roles_exist_descope}")
+        log.info(f"Created roles within Descope {successful_migrated_roles}")
         if len(failed_roles) != 0:
-            print(f"Failed to migrate {len(failed_roles)}")
-            print("Roles which failed to migrate:")
+            log.info(f"Failed to migrate {len(failed_roles)}")
+            log.info("Roles which failed to migrate:")
             for failed_role in failed_roles:
-                print(failed_role)
+                log.info(failed_role)
 
-        print("=================== Permission Migration =======================")
-        print(
+        log.info("=================== Permission Migration =======================")
+        log.info(
             f"Auth0 Permissions found via API {len(failed_permissions) + successful_migrated_permissions + len(total_existing_permissions_descope)}"
         )
-        print(f"Existing permissions found in Descope {len(total_existing_permissions_descope)}")
-        print(f"Created permissions within Descope {successful_migrated_permissions}")
+        log.info(f"Existing permissions found in Descope {len(total_existing_permissions_descope)}")
+        log.info(f"Created permissions within Descope {successful_migrated_permissions}")
         if len(failed_permissions) != 0:
-            print(f"Failed to migrate {len(failed_permissions)}")
-            print("Permissions which failed to migrate:")
+            log.info(f"Failed to migrate {len(failed_permissions)}")
+            log.info("Permissions which failed to migrate:")
             for failed_permission in failed_permissions:
-                print(failed_permission)
+                log.info(failed_permission)
 
-        print("=================== User/Role Mapping ==========================")
-        print("Successfully role and user mapping")
+        log.info("=================== User/Role Mapping ==========================")
+        log.info("Successfully role and user mapping")
         for success_role_user in roles_and_users:
-            print(success_role_user)
+            log.info(success_role_user)
         if len(failed_roles_and_users) != 0:
-            print("Failed role and user mapping")
+            log.info("Failed role and user mapping")
             for failed_role_user in failed_roles_and_users:
-                print(failed_role_user)
+                log.info(failed_role_user)
 
-        print("=================== Tenant Migration ===========================")
-        print(f"Auth0 Tenants found via API {len(auth0_organizations)}")
-        print(f"Existing tenants found in Descope {tenant_exists_descope}")
-        print(f"Created tenants within Descope {successful_tenant_creation}")
+        log.info("=================== Tenant Migration ===========================")
+        log.info(f"Auth0 Tenants found via API {len(auth0_organizations)}")
+        log.info(f"Existing tenants found in Descope {tenant_exists_descope}")
+        log.info(f"Created tenants within Descope {successful_tenant_creation}")
         if len(failed_tenant_creation) != 0:
-            print(f"Failed to migrate {len(failed_tenant_creation)}")
-            print("Tenants which failed to migrate:")
+            log.info(f"Failed to migrate {len(failed_tenant_creation)}")
+            log.info("Tenants which failed to migrate:")
             for failed_tenant in failed_tenant_creation:
-                print(failed_tenant)
+                log.info(failed_tenant)
 
-        print("=================== User/Tenant Mapping ========================")
-        print("Successfully tenant and user mapping")
+        log.info("=================== User/Tenant Mapping ========================")
+        log.info("Successfully tenant and user mapping")
         for tenant_user in tenant_users:
-            print(tenant_user)
+            log.info(tenant_user)
         if len(failed_users_added_tenants) != 0:
-            print("Failed tenant and user mapping")
+            log.info("Failed tenant and user mapping")
             for failed_users_added_tenant in failed_users_added_tenants:
-                print(failed_users_added_tenant)
+                log.info(failed_users_added_tenant)
 
 
 ### End Main Migration Function

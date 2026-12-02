@@ -1,4 +1,3 @@
-import logging
 import os
 
 import bcrypt
@@ -6,7 +5,7 @@ import boto3
 from botocore.exceptions import ClientError, NoCredentialsError
 from dotenv import load_dotenv
 
-from setup import initialize_descope
+from setup import initialize_descope, log
 from utils import create_custom_attributes_in_descope
 
 DESCOPE_API_URL = "https://api.descope.com"
@@ -32,10 +31,10 @@ def get_cognito_user_pool_schema():
         else:
             return []
     except NoCredentialsError:
-        print("Credentials not available")
+        log.info("Credentials not available")
         return []
     except ClientError as e:
-        print(f"An error occurred: {e}")
+        log.info(f"An error occurred: {e}")
         return []
 
 
@@ -225,13 +224,13 @@ def process_users(api_response_users, schema_attributes, dry_run):
             )
 
             descope_client.mgmt.user.activate(login_id=descope_user_data["loginId"])
-            logging.info(f"User {user_email} successfully created in Descope")
+            log.debug(f"User {user_email} successfully created in Descope")
 
             # if verbose:
             #     print(f"User {user_email} successfully created in Descope")
             total_users_migrated.append(username)
         except Exception as e:
-            logging.error(f"Failed to create user {user_email}: {e!s}")
+            log.error(f"Failed to create user {user_email}: {e!s}")
 
     return total_users_migrated
 
@@ -252,7 +251,7 @@ def process_user_groups(cognito_groups, dry_run):
         }
 
         if dry_run:
-            logging.info(f"Dry run: Would create role {descope_role_data['name']}")
+            log.debug(f"Dry run: Would create role {descope_role_data['name']}")
             continue
 
         try:
@@ -262,7 +261,7 @@ def process_user_groups(cognito_groups, dry_run):
             total_user_groups_migrated.append(group_name)
 
         except Exception as e:
-            logging.error(f"Failed to create role {group_name}: {e!s}")
+            log.error(f"Failed to create role {group_name}: {e!s}")
         # Fetch users in this group from Cognito
         cognito_users_in_group = get_users_in_group(group_name)
 
@@ -288,9 +287,9 @@ def associate_users_with_role_in_descope(users, role_name):
 
         try:
             descope_client.mgmt.user.add_roles(login_id=descope_login_id, role_names=[role_name])
-            logging.info(f"User {descope_login_id} successfully associated with role {role_name}")
+            log.debug(f"User {descope_login_id} successfully associated with role {role_name}")
         except Exception as e:
-            logging.error(f"Failed to associate user {descope_login_id} with role {role_name}: {e!s}")
+            log.error(f"Failed to associate user {descope_login_id} with role {role_name}: {e!s}")
 
 
 ### End Process Functions
@@ -310,38 +309,38 @@ def migrate_cognito(dry_run, verbose):
     cognito_groups = fetch_cognito_user_groups()
     num_groups_found = len(cognito_groups)
 
-    logging.info("Migration process completed.")
+    log.debug("Migration process completed.")
 
     if dry_run == False:
         total_users_migrated = process_users(cognito_users, schema_attributes, dry_run)
         total_user_groups_migrated = process_user_groups(cognito_groups, dry_run)
-        print("=================== User Migration =============================")
-        print(f"Cognito Users found {num_users_found}")
-        print(f"Successfully migrated {len(total_users_migrated)} users")
+        log.info("=================== User Migration =============================")
+        log.info(f"Cognito Users found {num_users_found}")
+        log.info(f"Successfully migrated {len(total_users_migrated)} users")
         if verbose:
             for user in total_users_migrated:
-                print(f"\tUser: {user}")
+                log.info(f"\tUser: {user}")
 
-        print("=================== User Group Migration =============================")
-        print(f"Cognito User Groups found {num_groups_found}")
-        print(f"Succesfully migrated {len(total_user_groups_migrated)} groups")
+        log.info("=================== User Group Migration =============================")
+        log.info(f"Cognito User Groups found {num_groups_found}")
+        log.info(f"Succesfully migrated {len(total_user_groups_migrated)} groups")
         if verbose:
             for user_group in total_user_groups_migrated:
-                print(f"\tUser Group: {user_group}")
+                log.info(f"\tUser Group: {user_group}")
     else:
-        print("=================== User Migration =============================")
-        print(f"Cognito Users found {num_users_found}")
-        print(f"Would try to migrate {num_users_found} Users")
+        log.info("=================== User Migration =============================")
+        log.info(f"Cognito Users found {num_users_found}")
+        log.info(f"Would try to migrate {num_users_found} Users")
         if verbose:
             for user in cognito_users:
-                print(f"\tUser: {user['Username']}")
+                log.info(f"\tUser: {user['Username']}")
 
-        print("=================== User Group Migration =============================")
-        print(f"Cognito User Groups found {num_groups_found}")
-        print(f"Would try to migrate {num_groups_found} User Groups")
+        log.info("=================== User Group Migration =============================")
+        log.info(f"Cognito User Groups found {num_groups_found}")
+        log.info(f"Would try to migrate {num_groups_found} User Groups")
         if verbose:
             for group in cognito_groups:
-                print(f"\tUser Group: {group['GroupName']}")
+                log.info(f"\tUser Group: {group['GroupName']}")
 
 
 ### End Main Migration Function

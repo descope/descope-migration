@@ -1,6 +1,5 @@
 import base64
 import json
-import logging
 import os
 import sys
 import time
@@ -8,6 +7,8 @@ from collections.abc import MutableMapping
 
 import requests
 from dotenv import load_dotenv
+
+from setup import log
 
 load_dotenv()
 DESCOPE_PROJECT_ID = os.getenv("DESCOPE_PROJECT_ID")
@@ -43,23 +44,23 @@ def api_request_with_retry(action, url, headers, data=None, max_retries=4, timeo
             # If rate limit error, prepare for retry
             retries += 1
             wait_time = 5**retries
-            logging.info(f"Rate limit reached. Retrying in {wait_time} seconds...")
+            log.debug(f"Rate limit reached. Retrying in {wait_time} seconds...")
             time.sleep(wait_time)
 
         except requests.exceptions.ReadTimeout as e:
             # Handle read timeout exception
-            logging.warning(f"Read timed out. (read timeout={timeout}): {e}")
+            log.warning(f"Read timed out. (read timeout={timeout}): {e}")
             retries += 1
             wait_time = 5**retries
-            logging.info(f"Retrying attempt {retries}/{max_retries}...")
+            log.debug(f"Retrying attempt {retries}/{max_retries}...")
             time.sleep(wait_time)  # Wait for 5 seconds before retrying or use a backoff strategy
 
         except requests.exceptions.RequestException as e:
             # Handle other request exceptions
-            logging.error(f"A request exception occurred: {e}")
+            log.error(f"A request exception occurred: {e}")
             break  # In case of other exceptions, you may want to break the loop
 
-    logging.error("Max retries reached. Giving up.")
+    log.error("Max retries reached. Giving up.")
     return None
 
 
@@ -101,7 +102,7 @@ def create_custom_attributes_in_descope(custom_attr_dict):
         response = api_request_with_retry(action="post", url=endpoint, headers=headers, data=json.dumps(data))
 
         if response.ok:
-            logging.info("Custom attributes successfully created in Descope")
+            log.debug("Custom attributes successfully created in Descope")
         else:
             response.raise_for_status()
 
@@ -111,7 +112,7 @@ def create_custom_attributes_in_descope(custom_attr_dict):
             "error_reason": e.response.reason,
             "error_message": e.response.text,
         }
-        logging.error(f"Failed to create custom Attributes: {error_dict!s}")
+        log.error(f"Failed to create custom Attributes: {error_dict!s}")
 
 
 def flatten_dict(dictionary, parent_key="", separator="_"):
@@ -156,10 +157,10 @@ def parse_hash_params(hash_params_file_path):
                     # Added strip(',') to remove any trailing commas
                     hash_params["mem_cost"] = int(line.split(":", 1)[1].strip().strip(","))
     except FileNotFoundError:
-        print(f"File not found: {hash_params_file_path}")
+        log.error(f"File not found: {hash_params_file_path}")
         sys.exit(1)
     except ValueError as e:
-        print(f"Error parsing hash parameters: {e}")
+        log.error(f"Error parsing hash parameters: {e}")
         sys.exit(1)
     return hash_params
 

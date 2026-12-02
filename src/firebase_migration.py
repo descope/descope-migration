@@ -1,4 +1,3 @@
-import logging
 import os
 import sys
 import time
@@ -9,7 +8,7 @@ from descope import AuthException, RateLimitException, UserObj, UserPassword, Us
 from dotenv import load_dotenv
 from firebase_admin import auth, credentials, db, firestore
 
-from setup import initialize_descope
+from setup import initialize_descope, log
 from utils import AnonLoginId, create_custom_attributes_in_descope, flatten_dict, parse_hash_params
 
 """Load and read environment variables from .env file"""
@@ -59,7 +58,7 @@ def fetch_firebase_users():
             page_token = page.next_page_token
 
         except firebase_admin.exceptions.FirebaseError as error:
-            logging.error(f"Error fetching Firebase users. Error: {error}")
+            log.error(f"Error fetching Firebase users. Error: {error}")
             break
 
     return all_users
@@ -199,34 +198,33 @@ def invite_batch(user_objects, login_id, is_disabled):
             # Update user status in Descope based on Firebase status
             if is_disabled:
                 descope_client.mgmt.user.deactivate(login_id=login_id)
-                logging.info(f"User {login_id} deactivated in Descope.")
+                log.debug(f"User {login_id} deactivated in Descope.")
             else:
                 descope_client.mgmt.user.activate(login_id=login_id)
-                logging.info(f"User {login_id} activated in Descope.")
+                log.debug(f"User {login_id} activated in Descope.")
 
             return True  # Success, exit the loop and function
 
         except RateLimitException as e:
-            print(f"WARNING: Rate limit hit for user {login_id}. Attempt {attempt + 1}/{max_retries}. Error: {e}")
+            log.warning(f"Rate limit hit for user {login_id}. Attempt {attempt + 1}/{max_retries}. Error: {e}")
             if attempt == max_retries - 1:
-                print(f"ERROR: Max retries reached for user {login_id}. Skipping.")
+                log.error(f"Max retries reached for user {login_id}. Skipping.")
                 return False  # Max retries exceeded
 
             try:
                 # Extract Retry-After header, default to exponential backoff
                 retry_after = int(e.rate_limit_parameters.get("Retry-After", retry_delay))
-                print(f"INFO: Waiting for {retry_after} seconds before retrying...")
+                log.info(f"Waiting for {retry_after} seconds before retrying...")
                 time.sleep(retry_after)
                 # Optional: Increase default delay for next potential failure without Retry-After
                 retry_delay = min(retry_delay * 2, 60)  # Double delay, cap at 60 seconds
             except ValueError:
-                print(f"WARNING: Could not parse Retry-After value. Waiting for default {retry_delay} seconds.")
+                log.warning(f"Could not parse Retry-After value. Waiting for default {retry_delay} seconds.")
                 time.sleep(retry_delay)
                 retry_delay = min(retry_delay * 2, 60)
 
         except AuthException as error:
-            print(f"ERROR: Unable to invite user {login_id}. Error: {error.error_message}")
-            logging.error(f"Unable to create users with password. Error: {error.error_message}")
+            log.error(f"Unable to invite user {login_id}. Error: {error.error_message}")
             return False  # Non-rate-limit error, fail immediately
 
     return False  # Should not be reached if logic is correct, but safety return
@@ -313,14 +311,9 @@ def create_descope_user(user, hash_params):
         return success, False, False, login_id
 
     except AuthException as error:
-        logging.error(f"Unable to create user. {user}")
-        logging.error(f"Error: {error.error_message}")
-        return (
-            False,
-            False,
-            False,
-            user.get("user_id") + " Reason: " + error.error_message,
-        )
+        user_id = user.get("_data", {}).get("localId")
+        log.error(f"Unable to create user {user_id}. Error: {error.error_message}")
+        return False, False, False, f"{user_id} Reason: {error.error_message}"
 
 
 ### End Descope Actions:
@@ -340,9 +333,9 @@ def process_users(api_response_users, hash_params, dry_run):
     merged_users = 0
     disabled_users_mismatch = []
     if dry_run:
-        print(f"Would migrate {len(api_response_users)} users from Firebase to Descope")
+        log.info(f"Would migrate {len(api_response_users)} users from Firebase to Descope")
     else:
-        print(f"Starting migration of {len(api_response_users)} users found via Firebase Admin SDK")
+        log.info(f"Starting migration of {len(api_response_users)} users found via Firebase Admin SDK")
         # create freshly migrated custom attribute
         freshly_migrated = {"freshlyMigrated": "Boolean"}
         uuid_attribute = {"UUID": "String"}
@@ -369,7 +362,7 @@ def process_users(api_response_users, hash_params, dry_run):
             else:
                 failed_users.append(user_id_error)
             if len(successful_migrated_users) > 0 and (len(successful_migrated_users) % 10 == 0):
-                print(f"Still working, migrated {len(successful_migrated_users)} users.")
+                log.info(f"Still working, migrated {len(successful_migrated_users)} users.")
     return (
         failed_users,
         successful_migrated_users,
@@ -387,7 +380,9 @@ def migrate_firebase(dry_run, verbose):
 
     # Check if the password-hash.txt file exists
     if not os.path.isfile("creds/password-hash.txt"):
-        print("Required file 'creds/password-hash.txt' not found. Please ensure it is placed in the correct location.")
+        log.info(
+            "Required file 'creds/password-hash.txt' not found. Please ensure it is placed in the correct location."
+        )
         sys.exit(1)
     # If the file exists, proceed to parse the hash parameters
     hash_params = parse_hash_params("creds/password-hash.txt")
@@ -409,30 +404,30 @@ def migrate_firebase(dry_run, verbose):
     ) = process_users(firebase_users, hash_params, dry_run)
 
     if dry_run == False:
-        print("=================== User Migration =============================")
-        print(f"Firebase Users found via Admin SDK {len(firebase_users)}")
-        print(f"Successfully migrated {len(successful_migrated_users)} users")
+        log.info("=================== User Migration =============================")
+        log.info(f"Firebase Users found via Admin SDK {len(firebase_users)}")
+        log.info(f"Successfully migrated {len(successful_migrated_users)} users")
         if verbose:
             for user in successful_migrated_users:
-                print(f"\tUser: {user}")
-        print(f"Successfully merged {merged_users} users")
+                log.info(f"\tUser: {user}")
+        log.info(f"Successfully merged {merged_users} users")
         if len(disabled_users_mismatch) != 0:
-            print(
+            log.info(
                 f"Users migrated, but disabled due to one of the merged accounts being disabled {len(disabled_users_mismatch)}"
             )
-            print(f"Users disabled due to one of the merged accounts being disabled {disabled_users_mismatch}")
+            log.info(f"Users disabled due to one of the merged accounts being disabled {disabled_users_mismatch}")
         if len(failed_users) != 0:
-            print(f"Failed to migrate {len(failed_users)}")
-            print("Users which failed to migrate:")
+            log.info(f"Failed to migrate {len(failed_users)}")
+            log.info("Users which failed to migrate:")
             for failed_user in failed_users:
-                print(failed_user)
-        print(f"Created users within Descope {len(successful_migrated_users) - merged_users}")
+                log.info(failed_user)
+        log.info(f"Created users within Descope {len(successful_migrated_users) - merged_users}")
     else:
-        print("=================== User Migration =============================")
-        print(f"Firebase Users found via Admin SDK {len(firebase_users)}")
+        log.info("=================== User Migration =============================")
+        log.info(f"Firebase Users found via Admin SDK {len(firebase_users)}")
         if verbose:
             for user in firebase_users:
-                print(f"\tUser: {user['_data']['localId']}")
+                log.info(f"\tUser: {user['_data']['localId']}")
 
 
 ### End Main Migration Function

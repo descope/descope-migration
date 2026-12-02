@@ -28,5 +28,5 @@ target-version = "py310"
 
 [tool.ruff.lint]
 extend-select = ["I", "UP", "B"]
-# Migration scripts log via the root logger and swallow per-item failures on purpose.
-ignore = ["LOG015", "BLE001", "S110", "SIM102", "SIM103", "PERF402"]
+# Migration scripts swallow per-item failures on purpose.
+ignore = ["BLE001", "S110", "SIM102", "SIM103", "PERF402"]
