@@ -1,6 +1,6 @@
 [project]
 name = "descope-migration"
-version = "1.0.0"
+version = "1.0.1"
 description = "Migrate users, roles and tenants from third-party identity providers to Descope"
 readme = "README.md"
 license = "MIT"
